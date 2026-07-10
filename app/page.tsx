@@ -2,15 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-type Fighter = { x: number; hp: number; facing: 1 | -1; action: string; stun: number };
+type Fighter = { x: number; hp: number; facing: 1 | -1; action: string; stun: number; airborne: boolean };
 
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
 export default function Home() {
   const [started, setStarted] = useState(false);
   const [paused, setPaused] = useState(false);
-  const [player, setPlayer] = useState<Fighter>({ x: 18, hp: 100, facing: 1, action: "idle", stun: 0 });
-  const [enemy, setEnemy] = useState<Fighter>({ x: 72, hp: 100, facing: -1, action: "idle", stun: 0 });
+  const [player, setPlayer] = useState<Fighter>({ x: 18, hp: 100, facing: 1, action: "idle", stun: 0, airborne: false });
+  const [enemy, setEnemy] = useState<Fighter>({ x: 72, hp: 100, facing: -1, action: "idle", stun: 0, airborne: false });
   const [timer, setTimer] = useState(60);
   const [round, setRound] = useState(1);
   const [wins, setWins] = useState([0, 0]);
@@ -19,12 +19,13 @@ export default function Home() {
   const [sparks, setSparks] = useState<{ id: number; x: number; y: number }[]>([]);
   const state = useRef({ player, enemy, started, paused, over: false });
   const cooldown = useRef(false);
+  const enemyWindup = useRef(false);
 
   useEffect(() => { state.current = { ...state.current, player, enemy, started, paused }; }, [player, enemy, started, paused]);
 
   const resetRound = useCallback((nextRound = round) => {
-    setPlayer({ x: 18, hp: 100, facing: 1, action: "idle", stun: 0 });
-    setEnemy({ x: 72, hp: 100, facing: -1, action: "idle", stun: 0 });
+    setPlayer({ x: 18, hp: 100, facing: 1, action: "idle", stun: 0, airborne: false });
+    setEnemy({ x: 72, hp: 100, facing: -1, action: "idle", stun: 0, airborne: false });
     setTimer(60); setCombo(0); setRound(nextRound); setBanner(`ROUND ${nextRound} — FIGHT!`);
     state.current.over = false;
     window.setTimeout(() => setBanner(""), 1200);
@@ -51,7 +52,7 @@ export default function Home() {
     cooldown.current = true;
     if (attacker === "player") {
       setPlayer(v => ({ ...v, action }));
-      if (distance < range) {
+      if (distance < range && !e.airborne) {
         const damage = Math.max(2, power + Math.floor(Math.random() * 5) - 2);
         const hp = clamp(e.hp - damage, 0, 100);
         setEnemy(v => ({ ...v, hp, action: "hurt" })); setCombo(v => v + 1);
@@ -60,7 +61,7 @@ export default function Home() {
       } else setCombo(0);
     } else {
       setEnemy(v => ({ ...v, action }));
-      if (distance < range) {
+      if (distance < range && !p.airborne) {
         const hp = clamp(p.hp - power, 0, 100);
         setPlayer(v => ({ ...v, hp, action: "hurt" })); setCombo(0);
         setSparks(v => [...v, { id: Date.now(), x: p.x + 5, y: 48 }]);
@@ -78,8 +79,9 @@ export default function Home() {
 
   const jump = useCallback(() => {
     if (!started || paused || state.current.over || state.current.player.action === "jump") return;
-    setPlayer(v => ({ ...v, action: "jump" }));
-    window.setTimeout(() => setPlayer(v => ({ ...v, action: "idle" })), 650);
+    setPlayer(v => ({ ...v, action: "jump", airborne: true }));
+    window.setTimeout(() => setPlayer(v => ({ ...v, action: "land", airborne: false })), 560);
+    window.setTimeout(() => setPlayer(v => ({ ...v, action: "idle" })), 700);
   }, [paused, started]);
 
   const crouch = useCallback(() => {
@@ -123,9 +125,17 @@ export default function Home() {
       if (state.current.over) return;
       const p = state.current.player, e = state.current.enemy, distance = Math.abs(p.x - e.x);
       if (distance > 17) setEnemy(v => ({ ...v, x: clamp(v.x + (p.x < v.x ? -2.3 : 2.3), 5, 91), facing: p.x < v.x ? -1 : 1, action: "walk" }));
-      else if (Math.random() > .32) {
+      else if (Math.random() > .2 && !enemyWindup.current) {
         const roll = Math.random();
-        hit("enemy", roll > .82 ? 17 : roll > .55 ? 12 : 7, roll > .82 ? 23 : 20, roll > .82 ? "uppercut" : roll > .55 ? "kick" : "punch");
+        const power = roll > .78 ? 17 : roll > .45 ? 12 : 8;
+        const range = roll > .78 ? 23 : 20;
+        const action = roll > .78 ? "uppercut" : roll > .45 ? "kick" : "punch";
+        enemyWindup.current = true;
+        setEnemy(v => ({ ...v, action: "windup" }));
+        window.setTimeout(() => {
+          enemyWindup.current = false;
+          hit("enemy", power, range, action);
+        }, 180);
       }
       else setEnemy(v => ({ ...v, x: clamp(v.x + (p.x < v.x ? 3 : -3), 5, 91), action: "idle" }));
     }, 560);
