@@ -76,19 +76,37 @@ export default function Home() {
     window.setTimeout(() => setPlayer(v => ({ ...v, action: "idle" })), 140);
   }, [paused, started]);
 
+  const jump = useCallback(() => {
+    if (!started || paused || state.current.over || state.current.player.action === "jump") return;
+    setPlayer(v => ({ ...v, action: "jump" }));
+    window.setTimeout(() => setPlayer(v => ({ ...v, action: "idle" })), 650);
+  }, [paused, started]);
+
+  const crouch = useCallback(() => {
+    if (!started || paused || state.current.over) return;
+    setPlayer(v => ({ ...v, action: "crouch" }));
+    window.setTimeout(() => setPlayer(v => ({ ...v, action: "idle" })), 420);
+  }, [paused, started]);
+
   useEffect(() => {
     const down = (ev: KeyboardEvent) => {
-      if (["ArrowLeft", "ArrowRight", "a", "d", "j", "k", "l", " "].includes(ev.key.toLowerCase())) ev.preventDefault();
+      if (["arrowleft", "arrowright", "arrowup", "arrowdown", "a", "d", "w", "s", "j", "k", "l", "u", "i", "o", "c", " "].includes(ev.key.toLowerCase())) ev.preventDefault();
       const k = ev.key.toLowerCase();
       if (k === "a" || k === "arrowleft") move(-1);
       if (k === "d" || k === "arrowright") move(1);
+      if (k === "w" || k === "arrowup") jump();
+      if (k === "s" || k === "arrowdown") crouch();
       if (k === "j") hit("player", 8, 16, "punch");
       if (k === "k") hit("player", 12, 19, "kick");
       if (k === "l" || k === " ") hit("player", 17, 34, "special");
+      if (k === "u") hit("player", 14, 17, "heavy");
+      if (k === "i") hit("player", 15, 22, "jumpkick");
+      if (k === "o") hit("player", 18, 18, "uppercut");
+      if (k === "c") hit("player", 11, 23, "sweep");
       if (k === "p" && started) setPaused(v => !v);
     };
     window.addEventListener("keydown", down); return () => window.removeEventListener("keydown", down);
-  }, [hit, move, started]);
+  }, [crouch, hit, jump, move, started]);
 
   useEffect(() => {
     if (!started || paused) return;
@@ -105,7 +123,10 @@ export default function Home() {
       if (state.current.over) return;
       const p = state.current.player, e = state.current.enemy, distance = Math.abs(p.x - e.x);
       if (distance > 17) setEnemy(v => ({ ...v, x: clamp(v.x + (p.x < v.x ? -2.3 : 2.3), 5, 91), facing: p.x < v.x ? -1 : 1, action: "walk" }));
-      else if (Math.random() > .32) hit("enemy", Math.random() > .72 ? 13 : 7, 20, Math.random() > .72 ? "kick" : "punch");
+      else if (Math.random() > .32) {
+        const roll = Math.random();
+        hit("enemy", roll > .82 ? 17 : roll > .55 ? 12 : 7, roll > .82 ? 23 : 20, roll > .82 ? "uppercut" : roll > .55 ? "kick" : "punch");
+      }
       else setEnemy(v => ({ ...v, x: clamp(v.x + (p.x < v.x ? 3 : -3), 5, 91), action: "idle" }));
     }, 560);
     return () => clearInterval(ai);
@@ -134,10 +155,10 @@ export default function Home() {
           {!started && <button className="start" onClick={startGame}>START FIGHT</button>}
         </div>
         <div className="controls">
-          <div className="control-help"><b>MOVE</b><span>A / D or ← / →</span></div>
-          <div className="touch-pad"><button onPointerDown={() => move(-1)} aria-label="Move left">◀</button><button onPointerDown={() => move(1)} aria-label="Move right">▶</button></div>
+          <div className="control-help"><b>MOVE</b><span>A/D · W jump · S crouch</span><span>J/K light · U heavy · I air kick</span><span>O uppercut · C sweep · L special</span></div>
+          <div className="touch-pad"><button onPointerDown={() => move(-1)} aria-label="Move left">◀</button><div><button onPointerDown={jump} aria-label="Jump">▲</button><button onPointerDown={crouch} aria-label="Crouch">▼</button></div><button onPointerDown={() => move(1)} aria-label="Move right">▶</button></div>
           <div className="brand"><span>1 PLAYER</span><button className="pause" onClick={() => started && setPaused(v => !v)}>P</button></div>
-          <div className="action-buttons"><button className="jab" onPointerDown={() => hit("player", 8, 16, "punch")}><kbd>J</kbd><span>PUNCH</span></button><button className="kick-btn" onPointerDown={() => hit("player", 12, 19, "kick")}><kbd>K</kbd><span>KICK</span></button><button className="special-btn" onPointerDown={() => hit("player", 17, 34, "special")}><kbd>L</kbd><span>SPECIAL</span></button></div>
+          <div className="action-buttons"><button className="jab" onPointerDown={() => hit("player", 8, 16, "punch")}><kbd>J</kbd><span>PUNCH</span></button><button className="kick-btn" onPointerDown={() => hit("player", 12, 19, "kick")}><kbd>K</kbd><span>KICK</span></button><button className="heavy-btn" onPointerDown={() => hit("player", 14, 17, "heavy")}><kbd>U</kbd><span>HEAVY</span></button><button className="upper-btn" onPointerDown={() => hit("player", 18, 18, "uppercut")}><kbd>O</kbd><span>UPPERCUT</span></button><button className="sweep-btn" onPointerDown={() => hit("player", 11, 23, "sweep")}><kbd>C</kbd><span>SWEEP</span></button><button className="special-btn" onPointerDown={() => hit("player", 17, 34, "special")}><kbd>L</kbd><span>SPECIAL</span></button></div>
         </div>
       </section>
       <p className="tagline">AN ORIGINAL ARCADE-STYLE FIGHTER · BEST OF 3 ROUNDS</p>
